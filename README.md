@@ -1,111 +1,58 @@
-using System.Collections.Concurrent;
-using System.Net.WebSockets;
-using System.Text;
+# 🗄️ DB — базы данных и клиент-серверные проекты на C#
 
-var builder = WebApplication.CreateBuilder(args);
-builder.WebHost.UseUrls("http://0.0.0.0:8080");
+<div align="center">
 
-var app = builder.Build();
+![C#](https://img.shields.io/badge/C%23-12%2F.NET-512BD4?style=flat-square&logo=csharp&logoColor=white)
+![Databases](https://img.shields.io/badge/databases-SQL%20%2B%20EF%20Core%20%2B%20Dapper-CC2927?style=flat-square&logo=microsoftsqlserver&logoColor=white)
+![Fly.io](https://img.shields.io/badge/deployed-Fly.io-purple?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
-app.UseWebSockets(new WebSocketOptions
-{
-    KeepAliveInterval = TimeSpan.FromSeconds(30)
-});
+</div>
 
-var clients = new ConcurrentDictionary<string, WebSocket>();
-var messageHistory = new List<string>();
-int clientCounter = 0;
+Смешанный учебный репозиторий: материалы курса **«Базы данных»** плюс большая коллекция **клиент-серверных консольных проектов на C#** (TCP/сеть, работа с СУБД, EF Core, Dapper). Часть решений публиковалась и на практике — WebSocket-чат-сервер из репозитория задеплоен на **Fly.io** (`wss://p45.fly.dev/ws`, `Dockerfile` + `fly.toml` в корне).
 
-Console.WriteLine("Сервер запущено на порту 8080");
+## 📂 Структура
 
-app.Map("/ws", async context =>
-{
-    if (context.WebSockets.IsWebSocketRequest)
-    {
-        var ws = await context.WebSockets.AcceptWebSocketAsync();
-        clientCounter++;
-        var clientId = $"Клієнт #{clientCounter}";
+| Папка / файл | Что внутри |
+|---|---|
+| `ConsoleSystem1` – `ConsoleSystem20` | Прогрессия домашних заданий курса: от первых консольных систем до многопользовательских серверов |
+| `ConsoleServer1` – `ConsoleServer17`, `ConsoleServerNetwork` | Серверные части: приём подключений, обработка запросов, рассылка |
+| `ConsoleClient4`, `ConsoleClientNetwork`, `Client10`, `Client11` | Клиентские части, подключающиеся к серверам |
+| `ClientServer`, `ClientServerDz1` | Объединённые клиент+сервер решения |
+| `WinFormsSystem9` | Вариант задания с графическим интерфейсом (WinForms) |
+| `Dapper+` | Практика с библиотекой **Dapper** — маппинг SQL-запросов в объекты |
+| `DatabaseFirst` | Подход **Database First**: база создана первой, код сгенерирован из неё |
+| `!!!бомба по БД.docx` | Подготовка к экзамену — «бомба» с главными вопросами |
+| `!!!питання і відповіді 2025.docx` | Вопросы и ответы курса БД (2025) |
+| `ЗАПИТИСУБД.txt` | Конспект SQL-запросов (SELECT, INSERT, UPDATE, JOIN...) |
+| `AppDbContext.cs`, `Client.cs`, `User.cs`, `CashPass.cs`, `Procces.cs` | Корневые файлы последнего активного решения (DbContext и модели) |
+| `Dockerfile`, `fly.toml` | Docker-образ и конфиг Fly.io для WebSocket-чата |
 
-        Console.WriteLine($"{clientId} підключився");
+## 🚀 Что показывают проекты
 
-        clients.TryAdd(clientId, ws);
-        await SendHistoryAsync(ws);
-        await HandleClientAsync(ws, clientId);
-    }
-    else
-    {
-        context.Response.StatusCode = 400;
-    }
-});
+- **Сеть на сокетах**: TCP-сервер/клиент, обработка нескольких подключений
+- **Работа с БД из C#**: ADO.NET, EF Core (`AppDbContext`), Dapper
+- **Оба подхода**: Code First (кода → база) и Database First (база → код)
+- **WebSocket-чат в продакшене**: ASP.NET CoreMinimal API + WebSockets, история сообщений для новых клиентов, broadcast всем, деплой на Fly.io
 
-app.MapGet("/", () => "Chat Server (Fly.io)\nПідключайтесь: wss://p45.fly.dev/ws");
+## 🔧 Запуск WebSocket-чата локально
 
-await app.RunAsync();
+```bash
+dotnet run --project .        # сервер слушает http://0.0.0.0:8080
+```
 
-async Task HandleClientAsync(WebSocket ws, string clientId)
-{
-    var buffer = new byte[4096];
+Подключение клиентов: `ws://localhost:8080/ws`. Команды `off` / `exit` отключают клиента.
 
-    try
-    {
-        while (ws.State == WebSocketState.Open)
-        {
-            var result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+## 🔗 Связанные проекты
 
-            if (result.MessageType == WebSocketMessageType.Close) break;
+| Репозиторий | Тема |
+|---|---|
+| [ASP.NET-Core](https://github.com/ZemNyux/ASP.NET-Core) | Полный курс ASP.NET Core с индексом тем |
+| [Entity-Framework-Core](https://github.com/ZemNyux/Entity-Framework-Core) | EF Core: CRUD, миграции, связи |
+| [Store](https://github.com/ZemNyux/Store) | Магазин с чистой слоистой архитектурой |
 
-            var message = Encoding.UTF8.GetString(buffer, 0, result.Count).Trim();
+---
 
-            if (string.IsNullOrWhiteSpace(message)) continue;
-            if (message.Equals("off", StringComparison.OrdinalIgnoreCase) || 
-                message.Equals("exit", StringComparison.OrdinalIgnoreCase))
-                break;
-
-            var formatted = $"{clientId}: {message}";
-            Console.WriteLine(formatted);
-            messageHistory.Add(formatted);
-
-            await BroadcastMessageAsync(formatted, clientId);
-        }
-    }
-    catch (Exception ex)
-    {
-        Console.WriteLine($"Помилка з {clientId}: {ex.Message}");
-    }
-    finally
-    {
-        clients.TryRemove(clientId, out _);
-        if (ws.State != WebSocketState.Closed && ws.State != WebSocketState.Aborted)
-            await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "Закрито", CancellationToken.None);
-
-        Console.WriteLine($"{clientId} відключився");
-    }
-}
-
-async Task SendHistoryAsync(WebSocket ws)
-{
-    if (messageHistory.Count == 0) return;
-
-    var history = string.Join("\n", messageHistory);
-    var data = Encoding.UTF8.GetBytes(history);
-    await ws.SendAsync(new ArraySegment<byte>(data), WebSocketMessageType.Text, true, CancellationToken.None);
-}
-
-async Task BroadcastMessageAsync(string message, string excludeId)
-{
-    var data = Encoding.UTF8.GetBytes(message);
-
-    foreach (var (id, client) in clients)
-    {
-        if (id == excludeId || client.State != WebSocketState.Open) continue;
-
-        try
-        {
-            await client.SendAsync(new ArraySegment<byte>(data), WebSocketMessageType.Text, true, CancellationToken.None);
-        }
-        catch
-        {
-            clients.TryRemove(id, out _);
-        }
-    }
-}
+<div align="center">
+<i>IT STEP Academy · София · Backend направление</i>
+</div>
