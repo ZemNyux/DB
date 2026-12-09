@@ -24,6 +24,7 @@
 | [ConsoleSystem7](ConsoleSystem7/) | Класс Process | [Program.cs](ConsoleSystem7/Program.cs) — запуск notepad и **6 способов завершить процесс**: WaitForExit, CloseMainWindow, Kill, taskkill, TerminateProcess (kernel32), ExitProcess — с комментариями про UWP-защиту |
 | [ConsoleSystem8dz](ConsoleSystem8dz/) | Менеджер процессов | [Program.cs](ConsoleSystem8dz/Program.cs) — список PID/имя/приоритет всех процессов, команды `k` (завершить), `p` (сменить приоритет Idle→RealTime), `s` (запустить), автообновление каждые 10с |
 | [WinFormsSystem9](WinFormsSystem9/) | Графический интерфейс | [Form1.cs](WinFormsSystem9/Form1.cs) — WinForms: кнопка, создающая объект работы с файлами |
+| [Win32Notes/](Win32Notes/) | C++ конспект | [CreateProcessA.cpp](Win32Notes/CreateProcessA.cpp) — запуск процесса через Win32 из C++ с разбором всех 10 параметров и кодов ошибок |
 
 ## 🧵 Многопоточность (ConsoleSystem 10–16)
 
@@ -55,10 +56,11 @@
 | [ConsoleServer5](ConsoleServer5/) | Асинхронный TcpListener | [Program.cs](ConsoleServer5/Program.cs) — очередь сообщений `ConcurrentQueue`, отдельный `ProcessMessages`, ответ-«зеркало» (перевёрнутая строка), защита от дублей процесса |
 | [Server7](Server7/) | UDP-чат | [Program.cs](Server7/ConsoleServer7/Program.cs) — чат на `UdpClient` (порт 9000): ники и цвета через формат `nick|color|text`, история сообщений, broadcast всем |
 | [ConsoleServer10](ConsoleServer10/) | Пара клиент/сервер | Сервер + [клиент](ConsoleServer10/Client10/Program.cs) на `TcpClient`, старт через класс `ClientNetwork` |
+| [ConsoleServer11](ConsoleServer11/) + [Client11](Client11/) | Сетевая игра | Серверная и клиентская части на `ServerNetwork` / `ClientNetwork`: игровая карта и состояние — [GameMap.cs](ConsoleServer11/GameMap.cs) + [GameState.cs](ConsoleServer11/GameState.cs); собираются вместе корневым [ConsoleServer11.slnx](ConsoleServer11.slnx) |
 | [ConsoleDataService](ConsoleDataService/) | Сервер с командами | [Program.cs](ConsoleDataService/Program.cs) — клиент отправляет команды `time, date, weather, euro, bitcoin`, сервер через слой `DataService` отвечает |
 | [ConsoleClientNetwork](ConsoleClientNetwork/) | ServerNetwork | [Program.cs](ConsoleClientNetwork/Program.cs) — обёртка сервера: `AcceptTcpClientAsync` + клиент в отдельной задаче |
 | [ConsoleServerNetwork](ConsoleServerNetwork/) | ClientNetwork | [Program.cs](ConsoleServerNetwork/Program.cs) — парная обёртка клиента с теми же командами |
-| ConsoleServer11, ConsoleServer17, ConsoleServer1++/2++ | Итерации сервера | Промежуточные версии сетевого сервера: от шаблона к финальному |
+| ConsoleServer17, ConsoleServer1++/2++ | Итерации сервера | Промежуточные версии сетевого сервера: от шаблона к финальному |
 
 ## 🗃️ Базы данных
 
@@ -66,16 +68,23 @@
 |---|---|
 | [DatabaseFirst/](DatabaseFirst/) | Подход **Database First**: [BookstoreContext.cs](DatabaseFirst/BookstoreContext.cs) — DbContext книжного магазина, сгенерированный из готовой базы |
 | [Dapper+/](Dapper%2B/) | Данные для практики Dapper: CSV бизнес-опроса для маппинга SQL → объекты |
-| `AppDbContext.cs`, `Client.cs`, `User.cs`, `CashPass.cs`, `Procces.cs` | Корневые файлы последнего активного решения: DbContext и модели |
+| Корневой проект | Мини-проект **«Регистрация и логин»**: [Program.cs](Program.cs) + [AppDbContext.cs](AppDbContext.cs) + [User.cs](User.cs) + [CashPass.cs](CashPass.cs) (SHA256-хеширование, LocalDB) — собирается через [ConsoleApp2.csproj](ConsoleApp2.csproj) / [ConsoleApp2.slnx](ConsoleApp2.slnx) |
 | [ЗАПИТИСУБД.txt](ЗАПИТИСУБД.txt) | Конспект SQL-запросов (SELECT, INSERT, UPDATE, JOIN...) |
 | `!!!бомба по БД.docx`, `!!!питання і відповіді 2025.docx` | Подготовка к экзамену: главные вопросы + вопросы-ответы курса БД |
 
 ## 🚀 WebSocket-чат в продакшене
 
-Финальный проект курса — WebSocket-чат на ASP.NET Core Minimal API: подключение `/ws`, история сообщений для новых клиентов, broadcast, команды `off`/`exit`. Код в корневом `README.md` (исторически так сложилось 😅), деплой через [Dockerfile](Dockerfile) + [fly.toml](fly.toml):
+Финальный проект курса — WebSocket-чат на ASP.NET Core Minimal API, **разложенный по своим местам**:
+
+| Часть | Где | Что несёт |
+|---|---|---|
+| Сервер | [ServerFly/](ServerFly/) | [Program.cs](ServerFly/Program.cs): подключение `/ws`, история сообщений для новых клиентов, broadcast, команды `off`/`exit`; + [ServerFly.csproj](ServerFly/ServerFly.csproj) и [ServerFly.slnx](ServerFly/ServerFly.slnx) |
+| Клиент | [WsChatClient/](WsChatClient/) | [Program.cs](WsChatClient/Program.cs): консольный клиент на `ClientWebSocket` — приём в фоне, отправка из главного потока |
+| Деплой | [Dockerfile](Dockerfile) + [fly.toml](fly.toml) | Сборка образа с сервером из папки `ServerFly/` и конфиг Fly.io (app `p45`, порт 8080) |
 
 ```bash
-dotnet run        # http://0.0.0.0:8080, клиенты: ws://localhost:8080/ws
+dotnet run --project ServerFly   # http://0.0.0.0:8080, клиенты: ws://localhost:8080/ws
+dotnet run --project WsChatClient
 # прод: wss://p45.fly.dev/ws
 ```
 
@@ -89,10 +98,28 @@ dotnet run        # http://0.0.0.0:8080, клиенты: ws://localhost:8080/ws
 
 | Репозиторий | Тема |
 |---|---|
-| [ASP.NET-Core](https://github.com/ZemNyux/ASP.NET-Core) | Полный курс ASP.NET Core с индексом тем |
-| [Entity-Framework-Core](https://github.com/ZemNyux/Entity-Framework-Core) | EF Core: CRUD, миграции, связи |
-| [SignalRChat2.0](https://github.com/ZemNyux/SignalRChat2.0) | Тот же чат через SignalR |
+| [CSharp](https://github.com/ZemNyux/CSharp) | Курс ООП C# — 19 уроков, отсюда всё выросло |
+| [SignalRChat](https://github.com/ZemNyux/SignalRChat) | Тот же чат через SignalR |
+| [FavoriteFilmsMVC](https://github.com/ZemNyux/FavoriteFilmsMVC) | EF Core + SQL Server: MVC-приложение с миграциями |
 | [Store](https://github.com/ZemNyux/Store) | Магазин со слоистой архитектурой |
+
+---
+
+## 🛠️ Аудит целостности — декабрь 2026
+
+Полная проверка: все ~40 папок, корневые файлы, деплой-конфиги. Главная находка — **при загрузке «Add files via upload» (2026-04-07) корневые файлы перепутались содержимым**:
+
+| Файл | Что было внутри | Что сделано |
+|---|---|---|
+| `Dockerfile` | C#-код WebSocket-клиента | Клиент спасён → [WsChatClient/](WsChatClient/), Dockerfile пересоздан по-настоящему |
+| `fly.toml` | XML solution | Solution восстановлен в [ServerFly/ServerFly.slnx](ServerFly/ServerFly.slnx), fly.toml пересоздан |
+| `ServerFly.slnx` | XML csproj-файла | Стал настоящим [ServerFly/ServerFly.csproj](ServerFly/ServerFly.csproj) |
+| `ServerFly.csproj` | Строка `# ServerFly` | Удалён (корневой дубликат) |
+| `LICENSE.txt` | **Настоящий утерянный Dockerfile сервера!** | Найден в истории; LICENSE.txt снова лицензия MIT |
+| `Program.cs` и `Client.cs` | Текст MIT-лицензии | Program.cs восстановлен (код логина), Client.cs удалён |
+| `Procces.cs` | C++ код (CreateProcessA) | Спаcён → [Win32Notes/CreateProcessA.cpp](Win32Notes/CreateProcessA.cpp) |
+
+**Плюс:** код WebSocket-сервера, который исторически лежал текстом внутри README (и пропал при переработке), **восстановлен из коммита `81aa17d`** в [ServerFly/Program.cs](ServerFly/Program.cs). Итог: корневой проект логина снова собирается, чат-сервер и клиент — отдельные запускаемые проекты, деплой-конфиги рабочие.
 
 ---
 
