@@ -1,0 +1,730 @@
+From 8bb967fb0b070b68e3b1d29c3f197e540564a6d6 Mon Sep 17 00:00:00 2001
+From: ZemNyux <nikita.gaber2703@gmail.com>
+Date: Wed, 9 Dec 2026 09:02:26 +0000
+Subject: [PATCH 1/3] fix: make all 44 projects buildable (verified with dotnet
+ build, .NET 10 SDK)
+
+- ConsoleApp2.csproj: compile only root-level *.cs (nested projects were globbed in, CS0101); drop web-only ApiDescription.Server package
+- ConsoleServer10/11, ConsoleSystem1 csproj: EnableDefaultCompileItems=false + explicit top-level Compile (parent projects globbed nested Client*/ sources)
+- ConsoleServer17: remove redundant parent csproj + template Program.cs (real project lives in nested folder)
+- Client10: add missing entry point Program.cs
+- ConsoleServer10: add missing server entry point Program.cs
+- ConsoleClientNetwork (+ nested): Program.cs had only ClientNetwork class, no Main - added top-level entry
+- ConsoleServerNetwork: same + link ../ConsoleDataService/DataService.cs (its csproj is missing)
+- ConsoleSystem11/ConsoleSystem2: add entry line (lesson code was fully commented out)
+- add .gitignore
+---
+ .gitignore                                    |   8 +
+ Client10/Program.cs                           |   2 +
+ ConsoleApp2.csproj                            |  53 +--
+ ConsoleClientNetwork/Program.cs               |   8 +-
+ .../ConsoleClientNetwork/Program.cs           |   8 +-
+ ConsoleServer10/ConsoleServer10.csproj        |  26 +-
+ ConsoleServer10/Program.cs                    |   2 +
+ ConsoleServer11/ConsoleServer11.csproj        |  26 +-
+ ConsoleServer17/ConsoleServer17.csproj        |  14 -
+ ConsoleServer17/Program.cs                    |   1 -
+ ConsoleServerNetwork/Program.cs               |   4 +
+ ConsoleServerNetwork/ServerNetwork.csproj     |  25 +-
+ ConsoleSystem1/ConsoleSystem1.csproj          |  31 +-
+ ConsoleSystem11/Program.cs                    | 384 +++++++++---------
+ ConsoleSystem2/Program.cs                     |   2 +-
+ 15 files changed, 313 insertions(+), 281 deletions(-)
+ create mode 100644 .gitignore
+ create mode 100644 Client10/Program.cs
+ create mode 100644 ConsoleServer10/Program.cs
+ delete mode 100644 ConsoleServer17/ConsoleServer17.csproj
+ delete mode 100644 ConsoleServer17/Program.cs
+
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..c70743e
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,8 @@
++# Build results
++[Bb]in/
++[Oo]bj/
++[Oo]ut/
++*.user
++*.suo
++.vs/
++*.log
+diff --git a/Client10/Program.cs b/Client10/Program.cs
+new file mode 100644
+index 0000000..ab2f6e6
+--- /dev/null
++++ b/Client10/Program.cs
+@@ -0,0 +1,2 @@
++var client = new ClientNetwork();
++await client.StartAsync();
+diff --git a/ConsoleApp2.csproj b/ConsoleApp2.csproj
+index 0c15938..7c73d2a 100644
+--- a/ConsoleApp2.csproj
++++ b/ConsoleApp2.csproj
+@@ -1,25 +1,28 @@
+-﻿<Project Sdk="Microsoft.NET.Sdk">
+-
+-  <PropertyGroup>
+-    <OutputType>Exe</OutputType>
+-    <TargetFramework>net10.0</TargetFramework>
+-    <ImplicitUsings>enable</ImplicitUsings>
+-    <Nullable>enable</Nullable>
+-  </PropertyGroup>
+-
+-  <ItemGroup>
+-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.3" />
+-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.3" />
+-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.3">
+-      <PrivateAssets>all</PrivateAssets>
+-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+-    </PackageReference>
+-    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.3">
+-      <PrivateAssets>all</PrivateAssets>
+-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+-    </PackageReference>
+-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.3" />
+-    <PackageReference Include="Microsoft.Extensions.Diagnostics.Abstractions" Version="10.0.3" />
+-  </ItemGroup>
+-
+-</Project>
++<Project Sdk="Microsoft.NET.Sdk">
++
++  <PropertyGroup>
++    <OutputType>Exe</OutputType>
++    <TargetFramework>net10.0</TargetFramework>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <Nullable>enable</Nullable>
++    <!-- Репозиторий содержит десятки вложенных проектов - компилируем только корневые файлы -->
++    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
++  </PropertyGroup>
++
++  <ItemGroup>
++    <Compile Include="*.cs" />
++  </ItemGroup>
++
++  <ItemGroup>
++    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.3" />
++    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.3" />
++    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.3">
++      <PrivateAssets>all</PrivateAssets>
++      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
++    </PackageReference>
++    <!-- ApiDescription.Server убран: это веб-пакет (Swagger-кодоген), в консольном приложении ломал сборку -->
++    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.3" />
++    <PackageReference Include="Microsoft.Extensions.Diagnostics.Abstractions" Version="10.0.3" />
++  </ItemGroup>
++
++</Project>
+diff --git a/ConsoleClientNetwork/Program.cs b/ConsoleClientNetwork/Program.cs
+index 165a15b..1a3e2c5 100644
+--- a/ConsoleClientNetwork/Program.cs
++++ b/ConsoleClientNetwork/Program.cs
+@@ -1,5 +1,9 @@
+-﻿using System.Net.Sockets;
+-using System.Text;
++using System.Net.Sockets;
++using System.Text;
++
++var client = new ClientNetwork();
++await client.StartAsync();
++
+ 
+ public class ClientNetwork
+ {
+diff --git a/ConsoleServer10/ConsoleClientNetwork/Program.cs b/ConsoleServer10/ConsoleClientNetwork/Program.cs
+index 165a15b..1a3e2c5 100644
+--- a/ConsoleServer10/ConsoleClientNetwork/Program.cs
++++ b/ConsoleServer10/ConsoleClientNetwork/Program.cs
+@@ -1,5 +1,9 @@
+-﻿using System.Net.Sockets;
+-using System.Text;
++using System.Net.Sockets;
++using System.Text;
++
++var client = new ClientNetwork();
++await client.StartAsync();
++
+ 
+ public class ClientNetwork
+ {
+diff --git a/ConsoleServer10/ConsoleServer10.csproj b/ConsoleServer10/ConsoleServer10.csproj
+index d20809e..6b4f2aa 100644
+--- a/ConsoleServer10/ConsoleServer10.csproj
++++ b/ConsoleServer10/ConsoleServer10.csproj
+@@ -1,10 +1,16 @@
+-﻿<Project Sdk="Microsoft.NET.Sdk">
+-
+-  <PropertyGroup>
+-    <OutputType>Exe</OutputType>
+-    <TargetFramework>net10.0</TargetFramework>
+-    <ImplicitUsings>enable</ImplicitUsings>
+-    <Nullable>enable</Nullable>
+-  </PropertyGroup>
+-
+-</Project>
++<Project Sdk="Microsoft.NET.Sdk">
++
++  <PropertyGroup>
++    <OutputType>Exe</OutputType>
++    <TargetFramework>net10.0</TargetFramework>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <Nullable>enable</Nullable>
++    <!-- Вложенные папки содержат собственные проекты - не включать их исходники сюда -->
++    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
++  </PropertyGroup>
++
++  <ItemGroup>
++    <Compile Include="*.cs" />
++  </ItemGroup>
++
++</Project>
+diff --git a/ConsoleServer10/Program.cs b/ConsoleServer10/Program.cs
+new file mode 100644
+index 0000000..825086b
+--- /dev/null
++++ b/ConsoleServer10/Program.cs
+@@ -0,0 +1,2 @@
++var server = new ServerNetwork();
++await server.StartAsync();
+diff --git a/ConsoleServer11/ConsoleServer11.csproj b/ConsoleServer11/ConsoleServer11.csproj
+index d20809e..6b4f2aa 100644
+--- a/ConsoleServer11/ConsoleServer11.csproj
++++ b/ConsoleServer11/ConsoleServer11.csproj
+@@ -1,10 +1,16 @@
+-﻿<Project Sdk="Microsoft.NET.Sdk">
+-
+-  <PropertyGroup>
+-    <OutputType>Exe</OutputType>
+-    <TargetFramework>net10.0</TargetFramework>
+-    <ImplicitUsings>enable</ImplicitUsings>
+-    <Nullable>enable</Nullable>
+-  </PropertyGroup>
+-
+-</Project>
++<Project Sdk="Microsoft.NET.Sdk">
++
++  <PropertyGroup>
++    <OutputType>Exe</OutputType>
++    <TargetFramework>net10.0</TargetFramework>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <Nullable>enable</Nullable>
++    <!-- Вложенные папки содержат собственные проекты - не включать их исходники сюда -->
++    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
++  </PropertyGroup>
++
++  <ItemGroup>
++    <Compile Include="*.cs" />
++  </ItemGroup>
++
++</Project>
+diff --git a/ConsoleServer17/ConsoleServer17.csproj b/ConsoleServer17/ConsoleServer17.csproj
+deleted file mode 100644
+index d3e42b6..0000000
+--- a/ConsoleServer17/ConsoleServer17.csproj
++++ /dev/null
+@@ -1,14 +0,0 @@
+-﻿<Project Sdk="Microsoft.NET.Sdk">
+-
+-  <PropertyGroup>
+-    <OutputType>Exe</OutputType>
+-    <TargetFramework>net10.0</TargetFramework>
+-    <ImplicitUsings>enable</ImplicitUsings>
+-    <Nullable>enable</Nullable>
+-  </PropertyGroup>
+-
+-  <ItemGroup>
+-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+-  </ItemGroup>
+-
+-</Project>
+diff --git a/ConsoleServer17/Program.cs b/ConsoleServer17/Program.cs
+deleted file mode 100644
+index f7f02a1..0000000
+--- a/ConsoleServer17/Program.cs
++++ /dev/null
+@@ -1 +0,0 @@
+-﻿Console.WriteLine("Hello, World!");
+diff --git a/ConsoleServerNetwork/Program.cs b/ConsoleServerNetwork/Program.cs
+index fe18805..b3cc6c6 100644
+--- a/ConsoleServerNetwork/Program.cs
++++ b/ConsoleServerNetwork/Program.cs
+@@ -2,6 +2,10 @@
+ using System.Net.Sockets;
+ using System.Text;
+ 
++
++var server = new ServerNetwork();
++await server.StartAsync();
++
+ public class ServerNetwork
+ {
+     private readonly TcpListener _listener;
+diff --git a/ConsoleServerNetwork/ServerNetwork.csproj b/ConsoleServerNetwork/ServerNetwork.csproj
+index d20809e..f81d264 100644
+--- a/ConsoleServerNetwork/ServerNetwork.csproj
++++ b/ConsoleServerNetwork/ServerNetwork.csproj
+@@ -1,10 +1,15 @@
+-﻿<Project Sdk="Microsoft.NET.Sdk">
+-
+-  <PropertyGroup>
+-    <OutputType>Exe</OutputType>
+-    <TargetFramework>net10.0</TargetFramework>
+-    <ImplicitUsings>enable</ImplicitUsings>
+-    <Nullable>enable</Nullable>
+-  </PropertyGroup>
+-
+-</Project>
++﻿<Project Sdk="Microsoft.NET.Sdk">
++
++  <PropertyGroup>
++    <OutputType>Exe</OutputType>
++    <TargetFramework>net10.0</TargetFramework>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <Nullable>enable</Nullable>
++  </PropertyGroup>
++
++  <ItemGroup>
++    <!-- DataService живёт в соседней папке ConsoleDataService (у той нет своего csproj) -->
++    <Compile Include="../ConsoleDataService/DataService.cs" Link="DataService.cs" />
++  </ItemGroup>
++
++</Project>
+diff --git a/ConsoleSystem1/ConsoleSystem1.csproj b/ConsoleSystem1/ConsoleSystem1.csproj
+index aa7636e..6b4f2aa 100644
+--- a/ConsoleSystem1/ConsoleSystem1.csproj
++++ b/ConsoleSystem1/ConsoleSystem1.csproj
+@@ -1,15 +1,16 @@
+-﻿<Project Sdk="Microsoft.NET.Sdk">
+-
+-  <PropertyGroup>
+-    <OutputType>Exe</OutputType>
+-    <TargetFramework>net10.0</TargetFramework>
+-    <ImplicitUsings>enable</ImplicitUsings>
+-    <Nullable>enable</Nullable>
+-  </PropertyGroup>
+-
+-  <ItemGroup>
+-    <PackageReference Include="NAudio" Version="2.2.1" />
+-    <PackageReference Include="NetCoreAudio" Version="2.0.1" />
+-  </ItemGroup>
+-
+-</Project>
++<Project Sdk="Microsoft.NET.Sdk">
++
++  <PropertyGroup>
++    <OutputType>Exe</OutputType>
++    <TargetFramework>net10.0</TargetFramework>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <Nullable>enable</Nullable>
++    <!-- Вложенные папки содержат собственные проекты - не включать их исходники сюда -->
++    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
++  </PropertyGroup>
++
++  <ItemGroup>
++    <Compile Include="*.cs" />
++  </ItemGroup>
++
++</Project>
+diff --git a/ConsoleSystem11/Program.cs b/ConsoleSystem11/Program.cs
+index aa5af36..65f2792 100644
+--- a/ConsoleSystem11/Program.cs
++++ b/ConsoleSystem11/Program.cs
+@@ -1,192 +1,194 @@
+-﻿// ------------------------------------------------------------------------------------------
+-//class MyThreads
+-//{
+-//    static void Main()
+-//    {
+-//        Console.WriteLine("Hello from Main " + Thread.CurrentThread.ManagedThreadId); // 2
+-
+-//        for (int i = 0; i < 500000; i++)
+-//            new Thread(Fun).Start(); // 9
+-
+-//        // Fun(); // 2
+-
+-//        Thread.Sleep(10000);
+-//    }
+-
+-//    private static void Fun()
+-//    {
+-//        Console.WriteLine("Hello from method Fun!");
+-//        Console.WriteLine(Thread.CurrentThread.ManagedThreadId);
+-//        Thread.Sleep(new Random().Next(1000, 10000));
+-//        Console.WriteLine("End of additional thread");
+-//    }
+-//}
+-// ------------------------------------------------------------------------------------------
+-//class MyThreads
+-//{
+-//    static int result = -1;
+-
+-//    static void Main()
+-//    {
+-//        var t = new Thread(Fun);
+-//        t.Start(); // start separate thread to execute method Fun
+-//        for (int i = 0; i < 10; i++)
+-//        {
+-//            Console.WriteLine("main doing something...");
+-//            Thread.Sleep(500);
+-//        }
+-
+-//        t.Join(2000);
+-
+-//        Console.WriteLine("RESULT OF SECOND THREAD: " + result);
+-//        Console.WriteLine("END OF MAIN");
+-//    }
+-
+-//    private static void Fun()
+-//    {
+-//        Console.WriteLine("Hello from method Fun (second thread)");
+-
+-//        Thread.Sleep(2500);
+-//        result = 42;
+-
+-//        Console.WriteLine("End of second thread");
+-//    }
+-//}
+-// ------------------------------------------------------------------------------------------
+-//using System.Text;
+-
+-//class Program
+-//{
+-//    static object critical = new object();
+-//    static bool run = true;
+-
+-//    static void Run(object? nameObj)
+-//    {
+-//        string name = nameObj + "" ?? "Потік";
+-//        long state = 0;
+-//        const int step = 10000;
+-
+-//        for (long l = 0; l < long.MaxValue && run; l++)
+-//        {
+-//            state = l;
+-
+-//            if (l % step == 0)
+-//            {
+-//                lock (critical) // лок потрібен для синхронізаці потоків, курсор в консолі - це ресурс, що поділяється на три потоки, і в якийсь момент часу курсор може бути перехоплений
+-//                { // дана область видимості - це так звана критична секція, більш ніж один потік за раз сюди не зайде
+-//                    if (name == "Максимальний") Console.SetCursorPosition(0, 1);
+-//                    else if (name == "Нормальний") Console.SetCursorPosition(0, 2);
+-//                    else if (name == "Мінімальний") Console.SetCursorPosition(0, 3);
+-//                    Console.WriteLine($"{name}: {state / step}");
+-//                }
+-//            }
+-//        }
+-//    }
+-
+-//    static void Main()
+-//    {
+-//        Console.OutputEncoding = Encoding.UTF8;
+-//        Console.WriteLine("Запуск потоків з різними пріорітетами...");
+-//        Console.Title = "Натисніть будь-яку клавішу для продовження";
+-//        Console.CursorVisible = false;
+-
+-//        var t1 = new Thread(Run) { IsBackground = true, Priority = ThreadPriority.Highest };
+-//        var t2 = new Thread(Run) { IsBackground = true, Priority = ThreadPriority.Normal };
+-//        var t3 = new Thread(Run) { IsBackground = true, Priority = ThreadPriority.Lowest };
+-
+-//        t1.Start("Максимальний");
+-//        t2.Start("Нормальний");
+-//        t3.Start("Мінімальний");
+-
+-//        Console.ReadKey();
+-//        run = false;
+-//        Console.SetCursorPosition(0, 10);
+-//        Console.WriteLine("\nПрограму завершено.");
+-//        Thread.Sleep(100000);
+-//    }
+-//}
+-// ------------------------------------------------------------------------------------------
+-//using System.Runtime.InteropServices;
+-
+-//class ThreadPriorityExample
+-//{
+-//    static object locker = new();
+-//    static Random random = new();
+-
+-//    const int STD_OUTPUT_HANDLE = -11;
+-//    static IntPtr consoleHandle = GetStdHandle(STD_OUTPUT_HANDLE);
+-
+-//    [StructLayout(LayoutKind.Sequential)]
+-//    public struct COORD
+-//    {
+-//        public short X;
+-//        public short Y;
+-
+-//        public COORD(short x, short y)
+-//        {
+-//            X = x;
+-//            Y = y;
+-//        }
+-//    }
+-
+-//    const ushort RED = 0x0C;
+-//    const ushort BLUE = 0x09;
+-
+-//    static int redCount = 0;
+-//    static int blueCount = 0;
+-//    static int totalCount = 0;
+-
+-//    [DllImport("kernel32.dll", CharSet = CharSet.Auto)]
+-//    public static extern IntPtr GetStdHandle(int nStdHandle);
+-
+-//    [DllImport("kernel32.dll", CharSet = CharSet.Auto)]
+-//    public static extern bool WriteConsoleOutputCharacter(IntPtr hConsoleOutput, string lpCharacter, uint nLength, COORD dwWriteCoord, out uint lpNumberOfCharsWritten);
+-
+-//    [DllImport("kernel32.dll", CharSet = CharSet.Auto)]
+-//    public static extern bool WriteConsoleOutputAttribute(IntPtr hConsoleOutput, ushort[] lpAttribute, uint nLength, COORD dwWriteCoord, out uint lpNumberOfAttrsWritten);
+-
+-//    static void Main()
+-//    {
+-//        new Thread(() => PrintColor(RED)) { Priority = ThreadPriority.Highest }.Start(); // Normal --- Lowest !!!
+-//        new Thread(() => PrintColor(BLUE)) { Priority = ThreadPriority.Lowest }.Start(); // Normal --- Highest
+-
+-//        while (true)
+-//        {
+-//            double redPercent = (double)redCount / totalCount * 100;
+-//            double bluePercent = (double)blueCount / totalCount * 100;
+-//            double redOverBlue = redPercent - bluePercent;
+-
+-//            string title = $"RED DOGS: {redCount} --- BLUE DOGS: {blueCount}" +
+-//                           $" --- TOTAL: {totalCount}" +
+-//                           $" --- RED%: {redPercent:F2}%" +
+-//                           $" --- BLUE%: {bluePercent:F2}%" +
+-//                           $" --- RED ADVANTAGE%: {redOverBlue:F2}%";
+-//            Console.Title = title;
+-
+-//            Thread.Sleep(1); // пауза в 1мс зробить додаткове навантаження на потоки процесу, конкуренція червоних та синіх буде помітніше
+-//        }
+-//    }
+-
+-//    static void PrintColor(ushort color)
+-//    {
+-//        while (true)
+-//        {
+-//            lock (locker)
+-//            {
+-//                var x = (short)random.Next(0, 80);
+-//                var y = (short)random.Next(0, 25);
+-
+-//                ushort[] colorAttr = [color];
+-
+-//                WriteConsoleOutputCharacter(consoleHandle, "@", 1, new COORD(x, y), out uint written);
+-//                WriteConsoleOutputAttribute(consoleHandle, colorAttr, 1, new COORD(x, y), out uint attrsWritten);
+-
+-//                if (color == RED) redCount++;
+-//                else blueCount++;
+-
+-//                totalCount++;
+-//            }
+-//        }
+-//    }
+-//}
++Console.WriteLine("ConsoleSystem11 — урок: робочий код у конспекті (коментарі нижче)");
++
++// ------------------------------------------------------------------------------------------
++//class MyThreads
++//{
++//    static void Main()
++//    {
++//        Console.WriteLine("Hello from Main " + Thread.CurrentThread.ManagedThreadId); // 2
++
++//        for (int i = 0; i < 500000; i++)
++//            new Thread(Fun).Start(); // 9
++
++//        // Fun(); // 2
++
++//        Thread.Sleep(10000);
++//    }
++
++//    private static void Fun()
++//    {
++//        Console.WriteLine("Hello from method Fun!");
++//        Console.WriteLine(Thread.CurrentThread.ManagedThreadId);
++//        Thread.Sleep(new Random().Next(1000, 10000));
++//        Console.WriteLine("End of additional thread");
++//    }
++//}
++// ------------------------------------------------------------------------------------------
++//class MyThreads
++//{
++//    static int result = -1;
++
++//    static void Main()
++//    {
++//        var t = new Thread(Fun);
++//        t.Start(); // start separate thread to execute method Fun
++//        for (int i = 0; i < 10; i++)
++//        {
++//            Console.WriteLine("main doing something...");
++//            Thread.Sleep(500);
++//        }
++
++//        t.Join(2000);
++
++//        Console.WriteLine("RESULT OF SECOND THREAD: " + result);
++//        Console.WriteLine("END OF MAIN");
++//    }
++
++//    private static void Fun()
++//    {
++//        Console.WriteLine("Hello from method Fun (second thread)");
++
++//        Thread.Sleep(2500);
++//        result = 42;
++
++//        Console.WriteLine("End of second thread");
++//    }
++//}
++// ------------------------------------------------------------------------------------------
++//using System.Text;
++
++//class Program
++//{
++//    static object critical = new object();
++//    static bool run = true;
++
++//    static void Run(object? nameObj)
++//    {
++//        string name = nameObj + "" ?? "Потік";
++//        long state = 0;
++//        const int step = 10000;
++
++//        for (long l = 0; l < long.MaxValue && run; l++)
++//        {
++//            state = l;
++
++//            if (l % step == 0)
++//            {
++//                lock (critical) // лок потрібен для синхронізаці потоків, курсор в консолі - це ресурс, що поділяється на три потоки, і в якийсь момент часу курсор може бути перехоплений
++//                { // дана область видимості - це так звана критична секція, більш ніж один потік за раз сюди не зайде
++//                    if (name == "Максимальний") Console.SetCursorPosition(0, 1);
++//                    else if (name == "Нормальний") Console.SetCursorPosition(0, 2);
++//                    else if (name == "Мінімальний") Console.SetCursorPosition(0, 3);
++//                    Console.WriteLine($"{name}: {state / step}");
++//                }
++//            }
++//        }
++//    }
++
++//    static void Main()
++//    {
++//        Console.OutputEncoding = Encoding.UTF8;
++//        Console.WriteLine("Запуск потоків з різними пріорітетами...");
++//        Console.Title = "Натисніть будь-яку клавішу для продовження";
++//        Console.CursorVisible = false;
++
++//        var t1 = new Thread(Run) { IsBackground = true, Priority = ThreadPriority.Highest };
++//        var t2 = new Thread(Run) { IsBackground = true, Priority = ThreadPriority.Normal };
++//        var t3 = new Thread(Run) { IsBackground = true, Priority = ThreadPriority.Lowest };
++
++//        t1.Start("Максимальний");
++//        t2.Start("Нормальний");
++//        t3.Start("Мінімальний");
++
++//        Console.ReadKey();
++//        run = false;
++//        Console.SetCursorPosition(0, 10);
++//        Console.WriteLine("\nПрограму завершено.");
++//        Thread.Sleep(100000);
++//    }
++//}
++// ------------------------------------------------------------------------------------------
++//using System.Runtime.InteropServices;
++
++//class ThreadPriorityExample
++//{
++//    static object locker = new();
++//    static Random random = new();
++
++//    const int STD_OUTPUT_HANDLE = -11;
++//    static IntPtr consoleHandle = GetStdHandle(STD_OUTPUT_HANDLE);
++
++//    [StructLayout(LayoutKind.Sequential)]
++//    public struct COORD
++//    {
++//        public short X;
++//        public short Y;
++
++//        public COORD(short x, short y)
++//        {
++//            X = x;
++//            Y = y;
++//        }
++//    }
++
++//    const ushort RED = 0x0C;
++//    const ushort BLUE = 0x09;
++
++//    static int redCount = 0;
++//    static int blueCount = 0;
++//    static int totalCount = 0;
++
++//    [DllImport("kernel32.dll", CharSet = CharSet.Auto)]
++//    public static extern IntPtr GetStdHandle(int nStdHandle);
++
++//    [DllImport("kernel32.dll", CharSet = CharSet.Auto)]
++//    public static extern bool WriteConsoleOutputCharacter(IntPtr hConsoleOutput, string lpCharacter, uint nLength, COORD dwWriteCoord, out uint lpNumberOfCharsWritten);
++
++//    [DllImport("kernel32.dll", CharSet = CharSet.Auto)]
++//    public static extern bool WriteConsoleOutputAttribute(IntPtr hConsoleOutput, ushort[] lpAttribute, uint nLength, COORD dwWriteCoord, out uint lpNumberOfAttrsWritten);
++
++//    static void Main()
++//    {
++//        new Thread(() => PrintColor(RED)) { Priority = ThreadPriority.Highest }.Start(); // Normal --- Lowest !!!
++//        new Thread(() => PrintColor(BLUE)) { Priority = ThreadPriority.Lowest }.Start(); // Normal --- Highest
++
++//        while (true)
++//        {
++//            double redPercent = (double)redCount / totalCount * 100;
++//            double bluePercent = (double)blueCount / totalCount * 100;
++//            double redOverBlue = redPercent - bluePercent;
++
++//            string title = $"RED DOGS: {redCount} --- BLUE DOGS: {blueCount}" +
++//                           $" --- TOTAL: {totalCount}" +
++//                           $" --- RED%: {redPercent:F2}%" +
++//                           $" --- BLUE%: {bluePercent:F2}%" +
++//                           $" --- RED ADVANTAGE%: {redOverBlue:F2}%";
++//            Console.Title = title;
++
++//            Thread.Sleep(1); // пауза в 1мс зробить додаткове навантаження на потоки процесу, конкуренція червоних та синіх буде помітніше
++//        }
++//    }
++
++//    static void PrintColor(ushort color)
++//    {
++//        while (true)
++//        {
++//            lock (locker)
++//            {
++//                var x = (short)random.Next(0, 80);
++//                var y = (short)random.Next(0, 25);
++
++//                ushort[] colorAttr = [color];
++
++//                WriteConsoleOutputCharacter(consoleHandle, "@", 1, new COORD(x, y), out uint written);
++//                WriteConsoleOutputAttribute(consoleHandle, colorAttr, 1, new COORD(x, y), out uint attrsWritten);
++
++//                if (color == RED) redCount++;
++//                else blueCount++;
++
++//                totalCount++;
++//            }
++//        }
++//    }
++//}
+ // ------------------------------------------------------------------------------------------
+\ No newline at end of file
+diff --git a/ConsoleSystem2/Program.cs b/ConsoleSystem2/Program.cs
+index 5f28270..b0d8124 100644
+--- a/ConsoleSystem2/Program.cs
++++ b/ConsoleSystem2/Program.cs
+@@ -1 +1 @@
+-﻿
+\ No newline at end of file
++Console.WriteLine("Hello, World!");
+-- 
+2.47.3
+

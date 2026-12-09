@@ -1,0 +1,36 @@
+# Как применить фиксы DB (3 патча)
+
+Патчи проверены: наложены на чистый клон с GitHub → все 44 проекта собираются (dotnet build, .NET 10 SDK).
+
+## Если у тебя есть локальная копия DB (вариант 1)
+
+Открой терминал (Git Bash / PowerShell) в папке репозитория:
+
+```bash
+git checkout main
+git pull
+git am --keep-cr "C:\путь\к\0001-fix-make-all-44-projects-buildable-verified-with-dot.patch"
+git am --keep-cr "C:\путь\к\0002-chore-untrack-bin-obj-build-artifacts-902-files-now-.patch"
+git am --keep-cr "C:\путь\к\0003-docs-add-build-audit-report-44-44-projects-build-rea.patch"
+git push
+```
+
+Важно: именно `--keep-cr` — файлы в репозитории с CRLF, без этого флага патч не ляжет.
+
+## Если локальной копии нет (вариант 2)
+
+```bash
+git clone https://github.com/ZemNyux/DB.git
+cd DB
+git am --keep-cr ../0001-*.patch ../0002-*.patch ../0003-*.patch
+git push
+```
+
+## Что делают патчи
+
+1. **0001** — починка сборки: 4 csproj с глоббингом вложенных проектов, лишняя папка-обёртка ConsoleServer17,
+   5 потерянных точек входа, веб-пакет в консольном приложении, .gitignore.
+2. **0002** — отвязывает 902 файла bin/obj от git (файлы на диске останутся, просто перестанут коммититься).
+3. **0003** — отчёт об аудите сборки в README.
+
+После `git push` проверь сборку у себя: `dotnet build` в папке любого урока.

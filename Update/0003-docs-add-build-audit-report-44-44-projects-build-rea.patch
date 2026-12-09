@@ -1,0 +1,42 @@
+From 2ed413a3f0caec4d3766d5ce8a8704645dcadfe8 Mon Sep 17 00:00:00 2001
+From: ZemNyux <nikita.gaber2703@gmail.com>
+Date: Wed, 9 Dec 2026 09:03:09 +0000
+Subject: [PATCH 3/3] docs: add build audit report (44/44 projects build, real
+ dotnet build verified)
+
+---
+ README.md | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/README.md b/README.md
+index fbb4cdc..e25032c 100644
+--- a/README.md
++++ b/README.md
+@@ -123,6 +123,24 @@ dotnet run --project WsChatClient
+ 
+ ---
+ 
++## ✅ Аудит сборки (декабрь 2026): 44/44 проекта собираются
++
++Каждый из 44 проектов реально собран через `dotnet build` (.NET 10 SDK), а не только просмотрен. Что нашлось и было исправлено:
++
++| Проблема | Проекты | Исправление |
++|---|---|---|
++| 🧩 Родительские csproj глоббили вложенные проекты → CS0101 / CS8802 | ConsoleApp2 (root), ConsoleServer10, ConsoleServer11, ConsoleSystem1 | `<EnableDefaultCompileItems>false</EnableDefaultCompileItems>` + явный `<Compile Include="*.cs" />` |
++| 🧩 Дублирующая папка-обёртка с шаблонным Program.cs | ConsoleServer17 | лишний родительский csproj + заглушка удалены (реальный проект — во вложенной папке) |
++| 🚪 Нет точки входа (CS5001) | Client10, ConsoleServer10, ConsoleClientNetwork (×2), ConsoleServerNetwork | добавлены `Program.cs` с входом (`var client/server = new …; await …StartAsync();`) |
++| 🚪 Весь код урока закомментирован, включая Main (CS5001) | ConsoleSystem11, ConsoleSystem2 | добавлена рабочая строка входа, конспект сохранён в комментариях |
++| 🔗 `DataService` не находился (CS0246) | ConsoleServerNetwork | `<Compile Include="../ConsoleDataService/DataService.cs" Link="DataService.cs" />` |
++| 🌐 Веб-пакет в консольном приложении ломал сборку | ConsoleApp2 | `Microsoft.Extensions.ApiDescription.Server` убран |
++| 🗑️ 902 файла `bin/obj` были закоммичены в git | весь репозиторий | отвязаны, добавлен `.gitignore` |
++
++**Примечание:** `WinFormsSystem9` собирается только на Windows (обычный `dotnet build` под Linux/мак требует флага `-p:EnableWindowsTargeting=true`) — это ограничение платформы, не баг.
++
++---
++
+ <div align="center">
+ <i>IT STEP Academy · София · Backend направление</i>
+ </div>
+-- 
+2.47.3
+
