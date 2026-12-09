@@ -1,64 +1,20 @@
-using System.Net.WebSockets;
-using System.Text;
+# ============================================================
+#  Dockerfile для WebSocket-чат сервера (папка ServerFly/)
+#  Предыдущий «Dockerfile» содержал C#-код клиента (перепутан
+#  при загрузке) — настоящий файл восстановлен заново
+# ============================================================
 
-class WsChatClient
-{
-    // WebSocket - це протокол, який дозволяє встановити двостороннє з'єднання між клієнтом і сервером. Він забезпечує низьку затримку та ефективну передачу даних, що робить його ідеальним для чат-додатків
-    private readonly string _url = "wss://p45.fly.dev/ws";
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /src
 
-    public async Task StartAsync()
-    {
-        Console.OutputEncoding = Encoding.UTF8;
-        Console.Title = "Чат Клієнт";
+COPY ServerFly/ ./ServerFly/
+RUN dotnet publish ServerFly/ServerFly.csproj -c Release -o /app/publish
 
-        using var ws = new ClientWebSocket();
+FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+WORKDIR /app
+COPY --from=build /app/publish .
 
-        Console.WriteLine($"Підключаємося до {_url} ...");
+ENV ASPNETCORE_URLS=http://0.0.0.0:8080
+EXPOSE 8080
 
-        await ws.ConnectAsync(new Uri(_url), CancellationToken.None);
-        Console.WriteLine("Підключено успішно! Пишіть повідомлення.");
-
-        _ = Task.Run(() => ReceiveMessagesAsync(ws));
-
-        await SendMessagesAsync(ws);
-    }
-
-    private async Task ReceiveMessagesAsync(ClientWebSocket ws)
-    {
-        var buffer = new byte[8192];
-        try
-        {
-            while (ws.State == WebSocketState.Open)
-            {
-                var result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
-                if (result.MessageType == WebSocketMessageType.Close) break;
-
-                var msg = Encoding.UTF8.GetString(buffer, 0, result.Count).Trim();
-                if (!string.IsNullOrEmpty(msg))
-                    Console.WriteLine($"\n{msg}");
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"\nЗ'єднання втрачено: {ex.Message}");
-        }
-    }
-
-    private async Task SendMessagesAsync(ClientWebSocket ws)
-    {
-        while (ws.State == WebSocketState.Open)
-        {
-            var text = Console.ReadLine()?.Trim();
-            if (string.IsNullOrEmpty(text)) continue;
-
-            var data = Encoding.UTF8.GetBytes(text);
-            await ws.SendAsync(new ArraySegment<byte>(data), WebSocketMessageType.Text, true, CancellationToken.None);
-
-            if (text.Equals("off", StringComparison.OrdinalIgnoreCase) ||
-                text.Equals("exit", StringComparison.OrdinalIgnoreCase))
-                break;
-        }
-    }
-
-    static async Task Main() => await new WsChatClient().StartAsync();
-}
+ENTRYPOINT ["dotnet", "ServerFly.dll"]
