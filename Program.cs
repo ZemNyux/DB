@@ -1,21 +1,51 @@
-MIT License
+using System;
+using System.Linq;
 
-Copyright (c) [year] [fullname]
+class Program
+{
+    static void Main()
+    {
+        using (var db = new AppDbContext())
+        {
+            db.Database.EnsureCreated();
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+            Console.WriteLine("Enter login:");
+            string username = Console.ReadLine();
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+            Console.WriteLine("Enter password:");
+            string password = Console.ReadLine();
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+            if (password.Length < 6 || !password.Any(char.IsDigit))
+            {
+                Console.WriteLine("Password must be at least 6 characters and contain at least one digit.");
+                return;
+            }
+
+            var user = db.Users.FirstOrDefault(u => u.Username == username);
+
+            if (user == null)
+            {
+                var newUser = new User
+                {
+                    Username = username,
+                    Password = PasswordHelper.HashPassword(password),
+                    CreatedAt = DateTime.Now
+                };
+
+                db.Users.Add(newUser);
+                db.SaveChanges();
+
+                Console.WriteLine("User registered successfully!");
+            }
+            else
+            {
+                string hashedInput = PasswordHelper.HashPassword(password);
+
+                if (user.Password == hashedInput)
+                    Console.WriteLine("Login successful!");
+                else
+                    Console.WriteLine("Wrong password!");
+            }
+        }
+    }
+}
