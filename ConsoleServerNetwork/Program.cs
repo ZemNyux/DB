@@ -2,6 +2,10 @@
 using System.Net.Sockets;
 using System.Text;
 
+
+var server = new ServerNetwork();
+await server.StartAsync();
+
 public class ServerNetwork
 {
     private readonly TcpListener _listener;

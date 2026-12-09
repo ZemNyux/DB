@@ -7,4 +7,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- DataService живёт в соседней папке ConsoleDataService (у той нет своего csproj) -->
+    <Compile Include="../ConsoleDataService/DataService.cs" Link="DataService.cs" />
+  </ItemGroup>
+
 </Project>

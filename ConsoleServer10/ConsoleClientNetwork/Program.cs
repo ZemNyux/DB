@@ -1,5 +1,9 @@
-﻿using System.Net.Sockets;
+using System.Net.Sockets;
 using System.Text;
+
+var client = new ClientNetwork();
+await client.StartAsync();
+
 
 public class ClientNetwork
 {
